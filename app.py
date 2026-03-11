@@ -282,24 +282,28 @@ def api_push_to_ynab():
 @app.route("/api/force-push-to-ynab", methods=["POST"])
 def api_force_push_to_ynab():
     """Delete existing YNAB transactions for a file, then re-upload fresh."""
+    import time, json as _json
     filename   = request.args.get("filename")
     body       = request.get_json(silent=True) or {}
     budget_id  = request.args.get("budget_id")  or body.get("budget_id")
     account_id = request.args.get("account_id") or body.get("account_id")
+    settings_key = f"force_ynab_ids::{filename}" if filename else "force_ynab_ids"
 
     try:
-        # Step 1: delete existing YNAB transactions for this file
-        if filename:
-            ynab_ids = get_ynab_ids_for_file(filename)
+        # Step 1: delete previously force-uploaded YNAB transactions for this file
+        stored = get_setting(settings_key)
+        if stored:
+            ynab_ids = _json.loads(stored)
             if ynab_ids:
                 deleted = delete_transactions(ynab_ids, budget_id=budget_id)
                 logger.info(f"Force push: deleted {deleted} YNAB transactions for '{filename}'")
+            set_setting(settings_key, _json.dumps([]))
 
-        # Step 2: reset local upload flags so they are treated as pending
+        # Step 2: reset local upload flags
         if filename:
             reset_upload_status_for_file(filename)
 
-        # Step 3: fetch all transactions for the file and upload fresh
+        # Step 3: fetch all transactions for the file
         with get_conn() as conn:
             if filename:
                 rows = conn.execute(
@@ -317,10 +321,13 @@ def api_force_push_to_ynab():
         import pandas as pd
         df = pd.DataFrame([dict(r) for r in rows])
 
-        import time
-        # Always suffix so YNAB accepts even if these import_ids were seen before
+        # Always use a new suffix so YNAB accepts even if import_ids were seen before
         suffix = f":f{int(time.time())}"
         result = upload(df, budget_id=budget_id, account_id=account_id, force_suffix=suffix)
+
+        # Store the new YNAB UUIDs so next Force push can delete them
+        new_ynab_ids = list(result.get("ynab_id_map", {}).values())
+        set_setting(settings_key, _json.dumps(new_ynab_ids))
 
         if result.get("transaction_ids"):
             mark_uploaded(result["transaction_ids"])
