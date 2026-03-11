@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+venv/
+uploads/
+*.db
+logs/
+*.log
+test_data/
+internal_docs/
+.claude/

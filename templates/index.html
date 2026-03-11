@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>YNAB Automation</title>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh;direction:ltr}
+    header{background:#1e293b;padding:.65rem 1.5rem;display:flex;align-items:center;gap:.75rem;border-bottom:1px solid #334155;flex-wrap:wrap}
+    header h1{font-size:1.05rem;font-weight:700;color:#f8fafc}
+    .hbadge{border-radius:999px;padding:.2rem .75rem;font-size:.72rem;font-weight:600;white-space:nowrap}
+    .badge-norm{background:#6366f1;color:#fff}
+    .badge-test{background:#f59e0b;color:#000}
+    .hsel{background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:.4rem;padding:.3rem .55rem;font-size:.78rem;cursor:pointer;min-width:140px;max-width:220px}
+    .hsel-label{font-size:.7rem;color:#64748b;margin-right:.2rem;white-space:nowrap}
+    .hsel-group{display:flex;align-items:center;gap:.3rem}
+    .tabs{display:flex;background:#1e293b;border-bottom:1px solid #334155;padding:0 2rem;overflow-x:auto}
+    .tab{padding:.7rem 1.1rem;cursor:pointer;font-size:.85rem;font-weight:500;color:#64748b;border-bottom:2px solid transparent;white-space:nowrap;transition:color .15s,border-color .15s}
+    .tab.active{color:#6366f1;border-bottom-color:#6366f1}
+    .tab:hover:not(.active){color:#e2e8f0}
+    .panel{display:none;max-width:1200px;margin:1.5rem auto;padding:0 1.5rem}
+    .panel.active{display:block}
+    .card{background:#1e293b;border-radius:.875rem;padding:1.4rem;border:1px solid #334155;margin-bottom:1.25rem}
+    .card-title{font-size:.75rem;color:#94a3b8;text-transform:uppercase;letter-spacing:.07em;margin-bottom:.9rem;font-weight:600}
+    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.9rem}
+    .stat{background:#0f172a;border-radius:.75rem;padding:1.1rem;text-align:center;border:1px solid #334155}
+    .stat-value{font-size:1.8rem;font-weight:700;color:#f8fafc}
+    .stat-label{font-size:.72rem;color:#64748b;margin-top:.3rem}
+    .dropzone{border:2px dashed #334155;border-radius:.75rem;padding:2rem;text-align:center;cursor:pointer;transition:border-color .2s,background .2s;display:block}
+    .dropzone:hover,.dropzone.drag{border-color:#6366f1;background:#1e1b4b1a}
+    .dropzone input{display:none}
+    .dropzone p{color:#64748b;font-size:.83rem;margin-top:.35rem}
+    .btn{display:inline-flex;align-items:center;gap:.35rem;padding:.5rem 1rem;border-radius:.45rem;font-size:.83rem;font-weight:600;cursor:pointer;border:none;transition:opacity .15s}
+    .btn:disabled{opacity:.4;cursor:not-allowed}
+    .btn-del{background:transparent;border:1px solid #ef444455;color:#ef4444;border-radius:.35rem;padding:.15rem .45rem;font-size:.8rem;cursor:pointer;line-height:1;transition:background .15s,color .15s}
+    .btn-del:hover{background:#ef4444;color:#fff}
+    .btn-del:disabled{opacity:.35;cursor:not-allowed}
+    .btn-primary{background:#6366f1;color:#fff}
+    .btn-green{background:#10b981;color:#fff}
+    .btn-red{background:#ef4444;color:#fff}
+    .btn-outline{background:transparent;color:#94a3b8;border:1px solid #334155}
+    .btn-sm{padding:.3rem .7rem;font-size:.76rem}
+    .btn:hover:not(:disabled){opacity:.85}
+    .btn-row{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.9rem;align-items:center}
+    .tbl-wrap{overflow-x:auto}
+    table{width:100%;border-collapse:collapse;font-size:.8rem}
+    th{color:#64748b;text-align:left;padding:.55rem .7rem;border-bottom:1px solid #334155;font-weight:500;white-space:nowrap}
+    td{padding:.5rem .7rem;border-bottom:1px solid #1e293b;vertical-align:middle}
+    tr:hover td{background:#ffffff05}
+    .expense{color:#f87171}
+    .income{color:#34d399}
+    .bal-pos{color:#34d399}
+    .bal-neg{color:#f87171}
+    .pill{display:inline-block;padding:.12rem .5rem;border-radius:999px;font-size:.68rem;font-weight:600}
+    .pill-pending{background:#7c3aed22;color:#a78bfa}
+    .pill-uploaded{background:#05966922;color:#34d399}
+    .pill-parsed{background:#0ea5e922;color:#38bdf8}
+    .pill-pmt{background:#f59e0b22;color:#fbbf24;cursor:default}
+    .cat-select{background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:.3rem;padding:.22rem .45rem;font-size:.76rem;cursor:pointer;max-width:170px}
+    #toast{position:fixed;bottom:1.25rem;right:1.25rem;background:#1e293b;border:1px solid #334155;border-radius:.75rem;padding:.75rem 1.1rem;font-size:.83rem;max-width:320px;display:none;z-index:9999;box-shadow:0 8px 32px #0008}
+    #toast.show{display:block}
+    #toast.ok{border-color:#10b981;color:#34d399}
+    #toast.err{border-color:#ef4444;color:#f87171}
+    #toast.warn{border-color:#f59e0b;color:#fbbf24}
+    #upload-result{margin-top:.8rem;font-size:.83rem;display:none;flex-direction:column;gap:.4rem}
+    #upload-result .ok{background:#05966922;color:#34d399;border:1px solid #059669;border-radius:.4rem;padding:.5rem .75rem}
+    #upload-result .err{background:#ef444422;color:#f87171;border:1px solid #ef4444;border-radius:.4rem;padding:.5rem .75rem}
+    .empty{text-align:center;color:#475569;padding:2rem 1rem;font-size:.88rem}
+    .form-row{display:flex;gap:.9rem;align-items:flex-end;flex-wrap:wrap;margin-bottom:.9rem}
+    .form-group{display:flex;flex-direction:column;gap:.3rem}
+    .form-group label{font-size:.76rem;color:#94a3b8}
+    .form-group input,.form-group select{background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:.4rem;padding:.45rem .7rem;font-size:.83rem}
+    .group-header{font-size:.73rem;color:#6366f1;font-weight:600;padding:.35rem .7rem;background:#1e1b4b22;border-radius:.3rem;margin:.5rem 0 .2rem}
+    .spin{display:inline-block;width:.85rem;height:.85rem;border:2px solid #fff3;border-top-color:#fff;border-radius:50%;animation:sp .6s linear infinite;vertical-align:middle}
+    @keyframes sp{to{transform:rotate(360deg)}}
+    .pagination{display:flex;gap:.4rem;align-items:center;justify-content:center;margin-top:1rem;flex-wrap:wrap}
+    .pagination button{background:#1e293b;border:1px solid #334155;color:#94a3b8;padding:.35rem .65rem;border-radius:.35rem;cursor:pointer;font-size:.78rem;transition:background .15s,color .15s}
+    .pagination button:disabled{opacity:.35;cursor:not-allowed}
+    .pagination button.active{background:#6366f1;border-color:#6366f1;color:#fff}
+    .pagination .page-info{color:#64748b;font-size:.78rem;padding:0 .5rem}
+    .test-banner{background:#f59e0b22;border:1px solid #f59e0b55;border-radius:.5rem;padding:.6rem 1rem;font-size:.82rem;color:#fbbf24;margin-bottom:1rem;display:none}
+    .test-banner.show{display:block}
+    .info-row{display:flex;gap:1.5rem;flex-wrap:wrap;font-size:.8rem;color:#64748b;margin-top:.5rem}
+    .info-row span{display:flex;align-items:center;gap:.3rem}
+    .info-dot{width:.5rem;height:.5rem;border-radius:50%;display:inline-block}
+    .dot-green{background:#34d399}
+    .upload-target{font-size:.78rem;color:#64748b;margin-bottom:.75rem;padding:.4rem .6rem;background:#0f172a;border-radius:.35rem;border:1px solid #1e293b}
+    .upload-target strong{color:#94a3b8}
+    .inline-result{font-size:.8rem;color:#64748b;margin-left:.75rem}
+    .inline-result.ok{color:#34d399}
+    .inline-result.err{color:#f87171}
+  </style>
+</head>
+<body>
+<header>
+  <h1>&#128184; YNAB Automation</h1>
+  <div class="hsel-group">
+    <span class="hsel-label">Budget</span>
+    <select class="hsel" id="budget-select" onchange="onBudgetChange()">
+      <option value="">-- Loading... --</option>
+    </select>
+  </div>
+  <div class="hsel-group">
+    <span class="hsel-label">Account</span>
+    <select class="hsel" id="account-select" onchange="onAccountChange()">
+      <option value="">-- Select budget first --</option>
+    </select>
+  </div>
+  <span style="flex:1"></span>
+  <span id="hbadge" class="hbadge badge-norm">Loading...</span>
+</header>
+<nav class="tabs">
+  <div class="tab active" onclick="showTab('dashboard')">Dashboard</div>
+  <div class="tab" onclick="showTab('files')">Files</div>
+  <div class="tab" onclick="showTab('transactions')">Transactions</div>
+  <div class="tab" onclick="showTab('categories')">Categories</div>
+  <div class="tab" onclick="showTab('tools')">Tools</div>
+</nav>
+
+<!-- DASHBOARD -->
+<div class="panel active" id="panel-dashboard">
+  <div id="test-banner" class="test-banner">
+    &#9888; TEST MODE is ON &mdash; only budgets containing &quot;TEST&quot; are shown. No data will be sent to YNAB.
+  </div>
+  <div class="card">
+    <div class="card-title">Overview</div>
+    <div class="stats">
+      <div class="stat"><div class="stat-value" id="s-total">-</div><div class="stat-label">Total transactions</div></div>
+      <div class="stat"><div class="stat-value" id="s-pending">-</div><div class="stat-label">Pending upload</div></div>
+      <div class="stat">
+        <div class="stat-value" id="s-ynab">-</div>
+        <div class="stat-label" id="s-ynab-label">YNAB balance (&#8362;)</div>
+      </div>
+    </div>
+    <div class="info-row" id="info-row" style="margin-top:.9rem"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Upload File</div>
+    <div class="upload-target" id="upload-target">
+      Uploading to: <strong id="upload-target-text">no account selected</strong>
+    </div>
+    <label class="dropzone" id="dropzone">
+      <input type="file" id="file-input" accept=".xlsx,.xls,.csv" multiple/>
+      <div style="font-size:2.2rem;margin-bottom:.4rem">&#128229;</div>
+      <strong>Click to select or drag &amp; drop</strong>
+      <p>Discount bank credit card export (.xlsx)</p>
+    </label>
+    <div id="upload-result"></div>
+    <div class="btn-row">
+      <button class="btn btn-green" id="btn-push-all" onclick="pushAll()">&#9650; Push all pending to YNAB</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title" style="display:flex;align-items:center;justify-content:space-between;">
+      Recent Uploads
+      <button id="btn-del-selected" class="btn btn-red" style="font-size:.78rem;padding:.3rem .75rem;display:none;" onclick="deleteSelected()">&#128465; Delete Selected</button>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th><input type="checkbox" id="chk-all" onclick="toggleAllUploads(this)" title="Select all"></th><th>File</th><th>Parsed</th><th>New</th><th>Dups</th><th>First Txn</th><th>Last Txn</th><th>Uploaded At</th><th></th></tr></thead>
+        <tbody id="log-body"><tr><td colspan="9" class="empty">No uploads yet</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- FILES -->
+<div class="panel" id="panel-files">
+  <div class="card">
+    <div class="card-title">Monthly Files</div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Month</th><th>File Name</th><th>Transactions</th><th>Status</th><th>Uploaded At</th><th>Action</th></tr></thead>
+        <tbody id="files-body"><tr><td colspan="6" class="empty">No files uploaded yet</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- TRANSACTIONS -->
+<div class="panel" id="panel-transactions">
+  <div class="card">
+    <div class="card-title">
+      Transactions
+      <span id="txn-summary" style="float:right;font-weight:400;text-transform:none;font-size:.82rem;color:#64748b;"></span>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th><th>Merchant</th><th>Detail</th><th>Original</th><th>Amount (ILS)</th>
+            <th>Pmt</th><th>Category</th><th>Source</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="txn-body"><tr><td colspan="9" class="empty">Loading...</td></tr></tbody>
+      </table>
+    </div>
+    <div class="pagination" id="pagination"></div>
+  </div>
+</div>
+
+<!-- CATEGORIES -->
+<div class="panel" id="panel-categories">
+  <div class="card">
+    <div class="card-title">YNAB Categories</div>
+    <div class="btn-row" style="margin-top:0;margin-bottom:.9rem">
+      <button class="btn btn-primary" onclick="syncCategories()">&#8635; Sync from YNAB</button>
+    </div>
+    <div id="cat-list"><div class="empty">No categories yet. Click Sync to fetch from YNAB.</div></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Merchant to Category Mapping</div>
+    <p style="color:#64748b;font-size:.82rem;margin-bottom:.9rem">Uppercase keyword rules &mdash; applied automatically on every upload. Paste the YNAB category UUID into the right column.</p>
+    <div id="mapping-editor">Loading...</div>
+    <div class="btn-row">
+      <button class="btn btn-green" onclick="saveMapping()">Save Mapping</button>
+      <button class="btn btn-outline btn-sm" onclick="addMappingRow()">+ Add Rule</button>
+      <button class="btn btn-outline btn-sm" onclick="exportMapping()">&#8595; Export JSON</button>
+      <label class="btn btn-outline btn-sm" style="cursor:pointer">
+        &#8593; Import JSON
+        <input type="file" accept=".json" id="import-mapping-file" style="display:none" onchange="importMapping(this)"/>
+      </label>
+    </div>
+  </div>
+</div>
+
+<!-- TOOLS -->
+<div class="panel" id="panel-tools">
+  <div class="card">
+    <div class="card-title">Import YNAB History</div>
+    <p style="color:#64748b;font-size:.82rem;margin-bottom:.9rem">Pull existing transactions from YNAB into the local database for duplicate detection and balance reconciliation.</p>
+    <div class="form-row" style="align-items:center">
+      <div class="form-group">
+        <label>Since date (optional)</label>
+        <input type="date" id="since-date"/>
+      </div>
+      <button class="btn btn-primary" id="btn-import-hist" onclick="importHistory(this)" style="margin-top:1.3rem">&#8595; Import History</button>
+      <span id="history-result" class="inline-result"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Reset Local Environment</div>
+    <p style="color:#64748b;font-size:.82rem;margin-bottom:.9rem">
+      Deletes all local transactions, files, and logs. <strong style="color:#f87171">Does NOT affect YNAB.</strong>
+      Use this before starting a clean test run.
+    </p>
+    <button class="btn btn-red" onclick="resetEnv()">&#128465; Reset Local Data</button>
+    <div id="reset-result" style="margin-top:.7rem;font-size:.82rem;"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Connection Status</div>
+    <div id="config-status" style="font-size:.82rem;color:#64748b;">Loading...</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script>
+var allCategories=[], txnPage=1, txnPerPage=50;
+var selectedBudgetId='', selectedBudgetName='', selectedAccountId='', selectedAccountName='', selectedAccountType='';
+var categoriesLoaded=false;
+var mFmt=new Intl.NumberFormat('en-IL',{minimumFractionDigits:2,maximumFractionDigits:2});
+
+function money(v){return mFmt.format(Math.abs(parseFloat(v)||0));}
+function signedMoney(v){var n=parseFloat(v)||0;return (n<0?'-':'')+mFmt.format(Math.abs(n));}
+function amtClass(v){return parseFloat(v)<0?'income':'expense';}
+function amtSign(v){return parseFloat(v)<0?'+':'-';}
+function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+
+function toast(msg,type){
+  type=type||'ok';
+  var el=document.getElementById('toast');
+  el.textContent=msg;el.className='show '+type;
+  clearTimeout(el._t);el._t=setTimeout(function(){el.className='';},3800);
+}
+
+function showTab(name){
+  var names=['dashboard','files','transactions','categories','tools'];
+  document.querySelectorAll('.tab').forEach(function(t,i){t.classList.toggle('active',names[i]===name);});
+  document.querySelectorAll('.panel').forEach(function(p){p.classList.toggle('active',p.id==='panel-'+name);});
+  if(name==='files') loadFiles();
+  if(name==='transactions'){
+    txnPage=1;
+    // Ensure categories are loaded before rendering the transaction table
+    if(!categoriesLoaded){
+      fetch('/api/ynab/categories').then(function(r){return r.json();}).then(function(cats){
+        allCategories=cats; categoriesLoaded=true; loadTransactions();
+      }).catch(function(){loadTransactions();});
+    } else {
+      loadTransactions();
+    }
+  }
+  if(name==='categories'){loadCategories();loadMapping();}
+  if(name==='tools') loadConfigStatus();
+}
+
+function spinBtn(btn,lbl){btn.disabled=true;btn._orig=btn.innerHTML;btn.innerHTML='<span class="spin"></span> '+lbl;}
+function restoreBtn(btn){btn.disabled=false;btn.innerHTML=btn._orig;}
+
+// ── Budget / Account selectors ────────────────────────────────────────────────
+function loadBudgets(){
+  fetch('/api/ynab/budgets').then(function(r){return r.json();}).then(function(d){
+    var sel=document.getElementById('budget-select');
+    if(d.error){sel.innerHTML='<option value="">Error loading budgets</option>';return;}
+    sel.innerHTML='<option value="">-- Select budget --</option>';
+    d.forEach(function(b){
+      sel.innerHTML+='<option value="'+b.id+'">'+escHtml(b.name)+'</option>';
+    });
+
+    // Restore last-used budget from localStorage
+    var saved=localStorage.getItem('ynab_budget_id');
+    if(saved && d.some(function(b){return b.id===saved;})){
+      sel.value=saved;
+      onBudgetChange();
+    } else if(d.length===1){
+      sel.value=d[0].id;
+      onBudgetChange();
+    }
+  }).catch(function(){
+    document.getElementById('budget-select').innerHTML='<option value="">-- Not connected --</option>';
+  });
+}
+
+function onBudgetChange(){
+  var sel=document.getElementById('budget-select');
+  selectedBudgetId=sel.value;
+  selectedBudgetName=sel.options[sel.selectedIndex]?sel.options[sel.selectedIndex].text:'';
+  localStorage.setItem('ynab_budget_id', selectedBudgetId);
+
+  var asel=document.getElementById('account-select');
+  asel.innerHTML='<option value="">-- Loading... --</option>';
+  selectedAccountId=''; selectedAccountName=''; selectedAccountType='';
+  updateUploadTarget();
+
+  if(!selectedBudgetId){
+    asel.innerHTML='<option value="">-- Select budget first --</option>';
+    loadStatus(); // refresh balance display (will return null balance)
+    return;
+  }
+
+  fetch('/api/ynab/accounts?budget_id='+encodeURIComponent(selectedBudgetId))
+    .then(function(r){return r.json();})
+    .then(function(accounts){
+      asel.innerHTML='<option value="">-- Select account --</option>';
+      var groups={creditCard:'Credit Cards',lineOfCredit:'Lines of Credit',checking:'Checking',savings:'Savings',cash:'Cash',otherAsset:'Other Assets',otherLiability:'Other Liabilities'};
+      var grouped={};
+      accounts.forEach(function(a){if(!grouped[a.type])grouped[a.type]=[];grouped[a.type].push(a);});
+      Object.keys(grouped).forEach(function(t){
+        asel.innerHTML+='<optgroup label="'+(groups[t]||t)+'">';
+        grouped[t].forEach(function(a){
+          asel.innerHTML+='<option value="'+a.id+'" data-type="'+a.type+'" data-name="'+escHtml(a.name)+'">'+escHtml(a.name)+'</option>';
+        });
+        asel.innerHTML+='</optgroup>';
+      });
+
+      // Restore last-used account from localStorage
+      var savedAcc=localStorage.getItem('ynab_account_id');
+      if(savedAcc && accounts.some(function(a){return a.id===savedAcc;})){
+        asel.value=savedAcc; onAccountChange();
+      } else if(accounts.length===1){
+        asel.value=accounts[0].id; onAccountChange();
+      }
+    })
+    .catch(function(){
+      asel.innerHTML='<option value="">Error loading accounts</option>';
+    });
+}
+
+function onAccountChange(){
+  var sel=document.getElementById('account-select');
+  selectedAccountId=sel.value;
+  var opt=sel.options[sel.selectedIndex];
+  selectedAccountType=opt?opt.getAttribute('data-type'):'';
+  selectedAccountName=opt?opt.getAttribute('data-name'):'';
+  localStorage.setItem('ynab_account_id', selectedAccountId);
+  updateUploadTarget();
+  loadStatus();
+}
+
+function updateUploadTarget(){
+  var txt=document.getElementById('upload-target-text');
+  if(selectedBudgetName&&selectedAccountName){
+    txt.textContent=selectedBudgetName+' / '+selectedAccountName;
+  } else if(selectedBudgetName){
+    txt.textContent=selectedBudgetName+' / (no account selected)';
+  } else {
+    txt.textContent='no account selected';
+  }
+}
+
+// ── Dashboard ─────────────────────────────────────────────────────────────────
+function loadStatus(){
+  var url='/api/status';
+  var params=[];
+  if(selectedBudgetId)  params.push('budget_id='+encodeURIComponent(selectedBudgetId));
+  if(selectedAccountId) params.push('account_id='+encodeURIComponent(selectedAccountId));
+  if(params.length) url+='?'+params.join('&');
+
+  fetch(url).then(function(r){return r.json();}).then(function(d){
+    document.getElementById('s-total').textContent=d.total_transactions;
+    document.getElementById('s-pending').textContent=d.pending_upload;
+
+    var balEl=document.getElementById('s-ynab');
+    var lblEl=document.getElementById('s-ynab-label');
+    if(d.ynab_balance!==null&&d.ynab_balance!==undefined){
+      var bal=parseFloat(d.ynab_balance);
+      balEl.textContent=signedMoney(bal);
+      balEl.className='stat-value '+(bal<0?'bal-neg':'bal-pos');
+      lblEl.textContent=(selectedAccountName?selectedAccountName+' balance':'YNAB balance')+' (\u20aa)';
+    } else {
+      balEl.textContent='--';
+      balEl.className='stat-value';
+      lblEl.textContent='YNAB balance (\u20aa)';
+    }
+
+    var badge=document.getElementById('hbadge');
+    if(d.test_mode){
+      badge.textContent='TEST MODE'; badge.className='hbadge badge-test';
+      document.getElementById('test-banner').classList.add('show');
+    } else {
+      badge.textContent=d.pending_upload+' pending'; badge.className='hbadge badge-norm';
+    }
+
+    var info='';
+    if(d.history_imported_up_to){
+      info+='<span><span class="info-dot dot-green"></span> History imported up to: <strong>'+d.history_imported_up_to+'</strong></span>';
+    }
+    document.getElementById('info-row').innerHTML=info;
+
+    var body=document.getElementById('log-body');
+    if(!d.recent_uploads.length){body.innerHTML='<tr><td colspan="9" class="empty">No uploads yet</td></tr>';return;}
+    var chkAll=document.getElementById('chk-all');if(chkAll)chkAll.checked=false;
+    body.innerHTML=d.recent_uploads.map(function(l){
+      var fn=escHtml(l.filename).replace(/'/g,"\\'");
+      return '<tr>'
+        +'<td><input type="checkbox" class="chk-upload" value="'+escHtml(l.filename)+'" onchange="updateDeleteSelected()"></td>'
+        +'<td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+escHtml(l.filename)+'</td>'
+        +'<td>'+l.rows_parsed+'</td><td>'+l.rows_new+'</td><td>'+l.rows_dup+'</td>'
+        +'<td>'+(l.first_txn_date||'--')+'</td>'
+        +'<td>'+(l.last_txn_date||'--')+'</td>'
+        +'<td>'+l.uploaded_at.slice(0,16)+'</td>'
+        +'<td><button class="btn-del" onclick="deleteUpload(this,\''+fn+'\')" title="Delete file and its transactions">\u2715</button></td>'
+        +'</tr>';
+    }).join('');
+    updateDeleteSelected();
+  });
+}
+
+// ── Delete upload ─────────────────────────────────────────────────────────────
+function updateDeleteSelected(){
+  var checked=document.querySelectorAll('.chk-upload:checked');
+  var btn=document.getElementById('btn-del-selected');
+  if(btn) btn.style.display=checked.length>0?'':'none';
+  var all=document.querySelectorAll('.chk-upload');
+  var chkAll=document.getElementById('chk-all');
+  if(chkAll) chkAll.checked=all.length>0&&checked.length===all.length;
+}
+
+function toggleAllUploads(chkAll){
+  document.querySelectorAll('.chk-upload').forEach(function(c){c.checked=chkAll.checked;});
+  updateDeleteSelected();
+}
+
+function deleteUpload(btn,filename){
+  if(!confirm('Delete "'+filename+'" and all its transactions from local DB?\n\nThis does NOT affect YNAB.')) return;
+  btn.disabled=true;
+  fetch('/api/files/'+encodeURIComponent(filename),{method:'DELETE'})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.ok){loadStatus();}
+      else{alert('Delete failed: '+(d.error||'unknown error'));btn.disabled=false;}
+    })
+    .catch(function(){alert('Delete failed');btn.disabled=false;});
+}
+
+function deleteSelected(){
+  var checked=document.querySelectorAll('.chk-upload:checked');
+  if(!checked.length) return;
+  var names=Array.from(checked).map(function(c){return c.value;});
+  if(!confirm('Delete '+names.length+' file(s) and all their transactions from local DB?\n\n'+names.join('\n')+'\n\nThis does NOT affect YNAB.')) return;
+  var btn=document.getElementById('btn-del-selected');
+  if(btn) btn.disabled=true;
+  Promise.all(names.map(function(fn){
+    return fetch('/api/files/'+encodeURIComponent(fn),{method:'DELETE'}).then(function(r){return r.json();});
+  })).then(function(results){
+    var failed=results.filter(function(d){return !d.ok;});
+    if(failed.length) alert(failed.length+' deletion(s) failed.');
+    loadStatus();
+  }).catch(function(){
+    alert('Delete failed');
+    if(btn) btn.disabled=false;
+  });
+}
+
+// ── Upload ────────────────────────────────────────────────────────────────────
+var dz=document.getElementById('dropzone'),fi=document.getElementById('file-input');
+fi.addEventListener('change',function(){uploadFiles(Array.from(fi.files));});
+dz.addEventListener('dragover',function(e){e.preventDefault();dz.classList.add('drag');});
+dz.addEventListener('dragleave',function(){dz.classList.remove('drag');});
+dz.addEventListener('drop',function(e){e.preventDefault();dz.classList.remove('drag');uploadFiles(Array.from(e.dataTransfer.files));});
+
+function uploadFiles(files){
+  if(!files||!files.length)return;
+  var res=document.getElementById('upload-result');
+  res.style.display='flex'; res.innerHTML='';
+  // Add a placeholder line per file
+  files.forEach(function(file){
+    var id='upl-'+Math.random().toString(36).slice(2);
+    file._resultId=id;
+    res.insertAdjacentHTML('beforeend','<div id="'+id+'"><span class="spin"></span> '+escHtml(file.name)+'...</div>');
+  });
+  // Upload sequentially so the server isn't hit in parallel
+  var chain=Promise.resolve();
+  files.forEach(function(file){
+    chain=chain.then(function(){return uploadOne(file);});
+  });
+  chain.then(function(){loadStatus();});
+}
+
+function uploadOne(file){
+  var el=document.getElementById(file._resultId);
+  var fd=new FormData(); fd.append('file',file);
+  return fetch('/api/upload',{method:'POST',body:fd})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.error){
+        el.className='err';
+        el.innerHTML='&#10005; <strong>'+escHtml(file.name)+'</strong> &mdash; '+escHtml(d.error);
+        toast(file.name+': '+d.error,'err');
+        return;
+      }
+      el.className='ok';
+      var label=d.filename&&d.filename!==file.name?' (saved as '+escHtml(d.filename)+')':'';
+      el.innerHTML='&#10003; <strong>'+escHtml(file.name)+'</strong>'+label
+        +' &mdash; Parsed '+d.parsed+', <strong>'+d.inserted+' new</strong>, '+d.duplicates+' dup ('+d.month+')';
+    })
+    .catch(function(e){
+      el.className='err';
+      el.innerHTML='&#10005; <strong>'+escHtml(file.name)+'</strong> &mdash; '+escHtml(e.message);
+    });
+}
+
+function pushAll(){
+  var btn=document.getElementById('btn-push-all');
+  spinBtn(btn,'Sending...');
+  var body={};
+  if(selectedBudgetId)  body.budget_id=selectedBudgetId;
+  if(selectedAccountId) body.account_id=selectedAccountId;
+  fetch('/api/push-to-ynab',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.error) toast(d.error,'err');
+      else if(d.message) toast(d.message,'ok');
+      else{
+        var msg=d.test_mode?'[TEST] Would send '+d.uploaded:'Sent '+d.uploaded;
+        if(d.duplicates) msg+=' ('+d.duplicates+' already in YNAB)';
+        toast(msg,'ok'); loadStatus();
+      }
+    })
+    .catch(function(e){toast(e.message,'err');})
+    .finally(function(){restoreBtn(btn);});
+}
+
+// ── Files ─────────────────────────────────────────────────────────────────────
+function loadFiles(){
+  fetch('/api/files').then(function(r){return r.json();}).then(function(files){
+    var body=document.getElementById('files-body');
+    if(!files.length){body.innerHTML='<tr><td colspan="6" class="empty">No files</td></tr>';return;}
+    body.innerHTML=files.map(function(f){
+      var sp=f.status==='uploaded'?'<span class="pill pill-uploaded">Uploaded</span>':'<span class="pill pill-parsed">Parsed</span>';
+      var forceBtn='<button class="btn btn-sm" style="background:#6366f1;color:#fff;margin-left:4px;" onclick="forcePushFile(\''+f.filename+'\',this)" title="Force re-upload (new import IDs)">&#8635; Force</button>';
+      var act=f.status==='uploaded'?'<span style="color:#34d399;font-size:.76rem;">&#10003; Done</span>'+forceBtn:'<button class="btn btn-green btn-sm" onclick="pushFile(\''+f.filename+'\',this)">&#9650; Upload</button>'+forceBtn;
+      return '<tr><td>'+f.month+'</td><td style="max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+escHtml(f.filename)+'">'+escHtml(f.filename)+'</td><td>'+f.transaction_count+'</td><td>'+sp+'</td><td>'+(f.ynab_uploaded_at||'--').slice(0,16)+'</td><td>'+act+'</td></tr>';
+    }).join('');
+  });
+}
+
+function pushFile(filename,btn){
+  if(!selectedBudgetId||!selectedAccountId){
+    toast('Please select a budget and account first','warn');return;
+  }
+  spinBtn(btn,'...');
+  var body={budget_id:selectedBudgetId,account_id:selectedAccountId};
+  fetch('/api/push-to-ynab?filename='+encodeURIComponent(filename),{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
+  }).then(function(r){return r.json();})
+    .then(function(d){
+      if(d.error){toast(d.error,'err');restoreBtn(btn);return;}
+      if(d.message){toast(d.message,'warn');restoreBtn(btn);return;}
+      var mode=d.test_mode?'[TEST] ':'';
+      toast(mode+(d.uploaded||0)+' uploaded, '+(d.duplicates||0)+' duplicates','ok');
+      loadFiles(); loadStatus(); loadConfigStatus();
+    })
+    .catch(function(e){toast(e.message,'err');restoreBtn(btn);});
+}
+
+function forcePushFile(filename,btn){
+  if(!selectedBudgetId||!selectedAccountId){
+    toast('Please select a budget and account first','warn');return;
+  }
+  if(!confirm('Force re-upload will delete existing YNAB transactions for this file and re-upload them. Continue?'))return;
+  spinBtn(btn,'...');
+  var body={budget_id:selectedBudgetId,account_id:selectedAccountId};
+  fetch('/api/force-push-to-ynab?filename='+encodeURIComponent(filename),{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
+  }).then(function(r){return r.json();})
+    .then(function(d){
+      if(d.error){toast(d.error,'err');restoreBtn(btn);return;}
+      var mode=d.test_mode?'[TEST] ':'';
+      toast(mode+(d.uploaded||0)+' force-uploaded','ok');
+      loadFiles(); loadStatus(); loadConfigStatus();
+    })
+    .catch(function(e){toast(e.message,'err');restoreBtn(btn);});
+}
+
+// ── Transactions (paginated) ──────────────────────────────────────────────────
+function loadTransactions(){
+  fetch('/api/transactions?page='+txnPage+'&per_page='+txnPerPage)
+    .then(function(r){return r.json();})
+    .then(function(d){
+      document.getElementById('txn-summary').textContent=
+        'Page '+d.page+' of '+d.total_pages+' ('+d.total+' total)';
+      renderTxnTable(d.transactions);
+      renderPagination(d.page, d.total_pages);
+    });
+}
+
+function renderTxnTable(txns){
+  var body=document.getElementById('txn-body');
+  if(!txns.length){body.innerHTML='<tr><td colspan="9" class="empty">No transactions</td></tr>';return;}
+  body.innerHTML=txns.map(function(t){
+    var isForeign=(t.original_currency&&t.original_currency!=='ILS'&&t.original_amount);
+    var origStr=isForeign
+      ?'<span style="color:#f59e0b;">'+money(t.original_amount)+' '+t.original_currency+'</span>'
+      :'<span style="color:#475569;">ILS</span>';
+    var ils=t.amount_ils||t.amount||0;
+    var catCell=buildCatSelect(t.transaction_id,t.category_id,t.category);
+    var src=t.source==='ynab_import'?'<span class="pill pill-uploaded">YNAB</span>':'<span class="pill pill-parsed">File</span>';
+    var st=t.ynab_uploaded?'<span class="pill pill-uploaded">Uploaded</span>':'<span class="pill pill-pending">Pending</span>';
+    // Installments: show the shifted date (t.date). Regular: prefer purchase date (t.txn_date).
+    var displayDate=t.installment?(t.date||t.txn_date):(t.txn_date||t.date);
+    var pmtCell=t.installment
+      ?'<span class="pill pill-pmt">'+escHtml(t.installment)+'</span>'
+      :'';
+    var memo=t.memo||'';
+    var detailCell='<td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#94a3b8;font-size:.78rem;" title="'+escHtml(memo)+'">'+escHtml(memo)+'</td>';
+    return '<tr>'
+      +'<td>'+displayDate+'</td>'
+      +'<td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+escHtml(t.merchant)+'</td>'
+      +detailCell
+      +'<td>'+origStr+'</td>'
+      +'<td class="'+amtClass(ils)+'">'+amtSign(ils)+money(ils)+'</td>'
+      +'<td>'+pmtCell+'</td>'
+      +'<td>'+catCell+'</td>'
+      +'<td>'+src+'</td>'
+      +'<td>'+st+'</td>'
+      +'</tr>';
+  }).join('');
+}
+
+function renderPagination(page, totalPages){
+  var el=document.getElementById('pagination');
+  if(totalPages<=1){el.innerHTML='';return;}
+  var html='<button onclick="goPage('+(page-1)+')" '+(page<=1?'disabled':'')+'>&#8592; Prev</button>';
+  var start=Math.max(1,page-2), end=Math.min(totalPages,page+2);
+  if(start>1) html+='<button onclick="goPage(1)">1</button>'+(start>2?'<span class="page-info">...</span>':'');
+  for(var i=start;i<=end;i++){
+    html+='<button class="'+(i===page?'active':'')+'" onclick="goPage('+i+')">'+i+'</button>';
+  }
+  if(end<totalPages) html+=(end<totalPages-1?'<span class="page-info">...</span>':'')+'<button onclick="goPage('+totalPages+')">'+totalPages+'</button>';
+  html+='<button onclick="goPage('+(page+1)+')" '+(page>=totalPages?'disabled':'')+'>Next &#8594;</button>';
+  html+='<span class="page-info">'+txnPerPage+' per page</span>';
+  el.innerHTML=html;
+}
+
+function goPage(p){txnPage=p;loadTransactions();}
+
+function buildCatSelect(txnId,catId,catName){
+  if(!allCategories.length){
+    // Categories not synced yet — show plain text
+    return '<span style="color:#64748b;">'+(catName||'--')+'</span>';
+  }
+  var opts='<option value="">-- none --</option>',curGroup='';
+  allCategories.forEach(function(c){
+    if(c.group_name!==curGroup){if(curGroup)opts+='</optgroup>';opts+='<optgroup label="'+escHtml(c.group_name)+'">';curGroup=c.group_name;}
+    opts+='<option value="'+c.id+'"'+(c.id===catId?' selected':'')+'>'+escHtml(c.name)+'</option>';
+  });
+  if(curGroup)opts+='</optgroup>';
+  return '<select class="cat-select" onchange="setCat(\''+txnId+'\',this)">'+opts+'</select>';
+}
+
+function setCat(txnId,sel){
+  fetch('/api/transactions/'+txnId+'/category',{method:'PATCH',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({category_id:sel.value,category_name:sel.options[sel.selectedIndex].text})
+  }).then(function(r){return r.json();}).then(function(d){if(d.ok)toast('Category updated','ok');});
+}
+
+// ── Categories ────────────────────────────────────────────────────────────────
+function loadCategories(){
+  fetch('/api/ynab/categories').then(function(r){return r.json();}).then(function(cats){
+    allCategories=cats;
+    categoriesLoaded=cats.length>0;
+    var el=document.getElementById('cat-list');
+    if(!cats.length){el.innerHTML='<div class="empty">No categories. Click Sync.</div>';return;}
+    var html='',curGroup='';
+    cats.forEach(function(c){
+      if(c.group_name!==curGroup){curGroup=c.group_name;html+='<div class="group-header">'+escHtml(c.group_name)+'</div>';}
+      html+='<div style="padding:.28rem .7rem;font-size:.8rem;color:#cbd5e1;">'+escHtml(c.name)+' <span style="color:#475569;font-size:.68rem;font-family:monospace;">'+c.id+'</span></div>';
+    });
+    el.innerHTML=html;
+  });
+}
+
+function syncCategories(){
+  toast('Syncing...','ok');
+  var body={};
+  if(selectedBudgetId) body.budget_id=selectedBudgetId;
+  fetch('/api/ynab/categories/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.error){toast(d.error,'err');return;}
+      toast('Synced '+d.synced+' categories','ok');
+      loadCategories();
+    }).catch(function(e){toast(e.message,'err');});
+}
+
+// ── Mapping ───────────────────────────────────────────────────────────────────
+var currentMapping={};
+function loadMapping(){
+  fetch('/api/merchant-mapping').then(function(r){return r.json();}).then(function(m){currentMapping=m;renderMapping();});
+}
+function renderMapping(){
+  var el=document.getElementById('mapping-editor');
+  var keys=Object.keys(currentMapping);
+  if(!keys.length){el.innerHTML='<div class="empty">No rules yet.</div>';return;}
+  var html='<table style="width:100%"><thead><tr><th>Merchant keyword</th><th>YNAB Category ID</th><th></th></tr></thead><tbody>';
+  keys.forEach(function(k){
+    html+='<tr><td><input class="map-key" value="'+escHtml(k)+'" style="background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:.3rem;padding:.28rem .45rem;width:100%;font-size:.8rem"/></td>'
+         +'<td><input class="map-val" value="'+escHtml(currentMapping[k]||'')+'" style="background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:.3rem;padding:.28rem .45rem;width:100%;font-size:.78rem;font-family:monospace"/></td>'
+         +'<td><button class="btn btn-outline btn-sm" onclick="removeMapRow(this)">&#10005;</button></td></tr>';
+  });
+  html+='</tbody></table>'; el.innerHTML=html;
+}
+function addMappingRow(){currentMapping['NEW_MERCHANT']='';renderMapping();}
+function removeMapRow(btn){var row=btn.closest('tr');delete currentMapping[row.querySelector('.map-key').value];row.remove();}
+function saveMapping(){
+  var m={};
+  document.querySelectorAll('#mapping-editor tbody tr').forEach(function(row){
+    var k=row.querySelector('.map-key').value.trim().toUpperCase();
+    var v=row.querySelector('.map-val').value.trim();
+    if(k)m[k]=v;
+  });
+  fetch('/api/merchant-mapping',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m)})
+    .then(function(r){return r.json();}).then(function(d){if(d.ok){currentMapping=m;toast('Mapping saved','ok');}});
+}
+function exportMapping(){
+  var keys=Object.keys(currentMapping);
+  if(!keys.length){toast('No mapping to export','warn');return;}
+  var blob=new Blob([JSON.stringify(currentMapping,null,2)],{type:'application/json'});
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='merchant_mapping.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('Mapping exported','ok');
+}
+function importMapping(inp){
+  var file=inp.files[0]; if(!file)return;
+  var reader=new FileReader();
+  reader.onload=function(e){
+    try{
+      var data=JSON.parse(e.target.result);
+      if(typeof data!=='object'||Array.isArray(data)){toast('Invalid mapping file','err');return;}
+      fetch('/api/merchant-mapping',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+        .then(function(r){return r.json();})
+        .then(function(d){
+          if(d.ok){currentMapping=data;renderMapping();toast('Mapping imported ('+Object.keys(data).length+' rules)','ok');}
+          else toast('Import failed','err');
+        });
+    }catch(ex){toast('Invalid JSON file','err');}
+  };
+  reader.readAsText(file);
+  inp.value='';
+}
+
+// ── Tools ─────────────────────────────────────────────────────────────────────
+function importHistory(btn){
+  var since=document.getElementById('since-date').value;
+  var res=document.getElementById('history-result');
+  res.textContent='Importing...'; res.className='inline-result';
+  spinBtn(btn,'Importing...');
+  var body={};
+  if(since)            body.since_date=since;
+  if(selectedBudgetId) body.budget_id=selectedBudgetId;
+  if(selectedAccountId)body.account_id=selectedAccountId;
+  fetch('/api/ynab/import-history',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body)
+  }).then(function(r){return r.json();})
+    .then(function(d){
+      if(d.error){res.className='inline-result err';res.textContent='Error: '+d.error;return;}
+      res.className='inline-result ok';
+      res.textContent=d.imported+' new ('+d.duplicates+' dups) \u2014 up to: '+d.latest_date;
+      toast('History imported up to '+d.latest_date,'ok');
+      loadStatus();
+    })
+    .catch(function(e){res.className='inline-result err';res.textContent='Error: '+e.message;})
+    .finally(function(){restoreBtn(btn);});
+}
+
+function resetEnv(){
+  if(!confirm('Delete ALL local transactions, files and logs? This does NOT affect YNAB.'))return;
+  fetch('/api/reset',{method:'POST'})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.error){document.getElementById('reset-result').style.color='#f87171';document.getElementById('reset-result').textContent='Error: '+d.error;return;}
+      document.getElementById('reset-result').style.color='#34d399';
+      document.getElementById('reset-result').textContent=d.message;
+      toast('Environment reset','ok'); loadStatus();
+    });
+}
+
+function loadConfigStatus(){
+  var url='/api/status';
+  var params=[];
+  if(selectedBudgetId)  params.push('budget_id='+encodeURIComponent(selectedBudgetId));
+  if(selectedAccountId) params.push('account_id='+encodeURIComponent(selectedAccountId));
+  if(params.length) url+='?'+params.join('&');
+  fetch(url).then(function(r){return r.json();}).then(function(d){
+    var el=document.getElementById('config-status');
+    var lines=[];
+    if(d.test_mode) lines.push('<span style="color:#fbbf24;">&#9888; TEST MODE ON &mdash; only TEST budgets shown, no YNAB writes</span>');
+    if(d.ynab_balance!==null&&d.ynab_balance!==undefined){
+      var bal=parseFloat(d.ynab_balance);
+      var balColor=bal<0?'#f87171':'#34d399';
+      lines.push('<span style="color:'+balColor+';">&#10003; YNAB API connected &mdash; balance: &#8362;'+signedMoney(bal)+(selectedAccountName?' ('+escHtml(selectedAccountName)+')':'')+'</span>');
+    } else if(!d.test_mode){
+      lines.push('<span style="color:#f87171;">&#10005; YNAB not connected. Check .env (YNAB_API_TOKEN, YNAB_BUDGET_ID, YNAB_ACCOUNT_ID)</span>');
+    }
+    if(d.history_imported_up_to) lines.push('<span style="color:#94a3b8;">&#128197; Transaction history imported up to: <strong>'+d.history_imported_up_to+'</strong>'+(selectedAccountName?' for '+escHtml(selectedAccountName):'')+'</span>');
+    el.innerHTML=lines.join('<br/>');
+  });
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+loadStatus();
+loadBudgets();
+// Pre-load categories so Transactions tab works immediately
+fetch('/api/ynab/categories').then(function(r){return r.json();}).then(function(cats){
+  if(cats&&cats.length){allCategories=cats;categoriesLoaded=true;}
+}).catch(function(){});
+</script>
+</body>
+</html>
